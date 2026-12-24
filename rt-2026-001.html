@@ -1,0 +1,1033 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+
+  <meta
+    name="description"
+    content="RT-2026-001 — Google Device Date Manipulation & Factory Resets. RemnantTrace Forensics research note examining temporal artifacts, factory resets, and device clock manipulation."
+  >
+
+  <title>RT-2026-001 · Google Device Date Manipulation &amp; Factory Resets</title>
+
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+<header>
+  <a class="brand" href="index.html">
+    <img src="assets/remnanttrace-banner.png" alt="RemnantTrace Forensics">
+  </a>
+
+  <nav aria-label="Main">
+    <a href="index.html">Home</a>
+    <a href="about.html">About &amp; Research</a>
+    <a href="publications.html" class="active">Publications</a>
+    <div class="team-nav">
+      <button class="team-toggle" type="button" aria-expanded="false">Our Team</button>
+      <div class="team-menu">
+        <a href="leadership.html#meg-sissel">Meg Sissel</a>
+        <a href="leadership.html#lauren-yost">Lauren Yost</a>
+      </div>
+    </div>
+    <a href="contact.html">Casework</a>
+  </nav>
+</header>
+
+<main>
+
+  <section class="pagehero">
+
+    <p class="eyebrow">
+      RT-2026-001 · RESEARCH NOTE · 2026
+    </p>
+
+    <h1>
+      Google Device Date Manipulation &amp; Factory Resets
+    </h1>
+
+    <p class="lead">
+      A forensic examination of temporal inconsistencies, factory-reset
+      artifacts, device configuration, and cross-source corroboration
+      in Android examinations.
+    </p>
+
+    <p>
+      <strong>Meg Sissel</strong> · RemnantTrace Forensics
+    </p>
+
+    <p>
+      Published September 16, 2026 · 10:00 AM CDT
+    </p>
+
+  </section>
+
+  <section class="split">
+
+    <div class="label">
+      RESEARCH NOTE
+    </div>
+
+    <article>
+
+      <h2>
+        Abstract
+      </h2>
+
+      <p>
+        Digital forensic examinations frequently rely upon timestamps
+        to reconstruct the sequence of events occurring on a device.
+        These timestamps, however, are produced by systems operating
+        within a particular temporal state. Changes to the system clock,
+        time-zone configuration, synchronization behavior, factory-reset
+        activity, or examiner interaction can affect the chronological
+        interpretation of subsequently generated artifacts.
+      </p>
+
+      <p>
+        This research note examines the forensic interpretation of
+        date and time inconsistencies observed in Android examinations,
+        with particular attention to factory-reset records, device
+        clock state, user-visible timestamps, configuration artifacts,
+        and corroborating evidence from other systems.
+      </p>
+
+      <p>
+        The analysis distinguishes between a timestamp recorded by a
+        device and independently established real-world time. A device
+        timestamp may accurately represent the time maintained by the
+        device while still being displaced from the actual chronological
+        time of the underlying event.
+      </p>
+
+      <p>
+        The examples presented in this publication are synthetic
+        illustrations of forensic patterns. They are intended to
+        demonstrate analytical methodology and do not reproduce
+        identifying information from any client matter.
+      </p>
+
+      <p>
+        <strong>Keywords:</strong>
+        digital forensics, Android, temporal analysis, system clock,
+        factory reset, timestamps, artifact provenance, corroboration,
+        forensic timeline
+      </p>
+
+      <button class="textlink open-all" type="button">Open all sections</button>
+
+      <details class="section">
+        <summary><h3>1. Introduction</h3></summary>
+      <p>
+        A forensic timeline is only as reliable as the temporal
+        information from which it is constructed. Mobile devices
+        generate timestamps throughout normal operation, including
+        application activity, system events, media creation, database
+        changes, synchronization operations, and configuration changes.
+      </p>
+
+      <p>
+        Under ordinary conditions, these records may appear to provide
+        a coherent chronological sequence. The situation becomes more
+        complex when the device's date, time, or time-zone configuration
+        differs from independently established time.
+      </p>
+
+      <p>
+        A device does not inherently know the correct real-world time.
+        It maintains a temporal state based upon its system clock and
+        whatever mechanisms are available to establish or synchronize
+        that clock. Consequently, an artifact timestamp should first be
+        understood as a record of the device's temporal state before it
+        is used as evidence of when an event occurred in the external
+        world.
+      </p>
+
+      <p>
+        Factory resets introduce an additional complication. Resetting
+        a device can interrupt continuity between earlier and later
+        artifacts while leaving specialized system records describing
+        reset activity. Where multiple temporal values are associated
+        with a reset, those values require provenance analysis rather
+        than simple chronological sorting.
+      </p>
+      </details>
+
+      <details class="section">
+        <summary><h3>2. Research Questions</h3></summary>
+      <p>
+        This research note addresses the following questions:
+      </p>
+
+      <p>
+        <strong>1.</strong>
+        How should forensic examiners interpret timestamps when the
+        device clock may not correspond to independent chronological
+        time?
+      </p>
+
+      <p>
+        <strong>2.</strong>
+        What information can reset-related artifacts provide about the
+        temporal state of an Android device?
+      </p>
+
+      <p>
+        <strong>3.</strong>
+        How can multiple artifacts be compared without incorrectly
+        treating agreement between records as proof of independent
+        accuracy?
+      </p>
+
+      <p>
+        <strong>4.</strong>
+        What significance should be assigned to configuration artifacts
+        such as Developer Options and USB debugging?
+      </p>
+
+      <p>
+        <strong>5.</strong>
+        How should examiner-created changes be distinguished from
+        activity that occurred before forensic acquisition?
+      </p>
+      </details>
+
+      <details class="section">
+        <summary><h3>3. Device Time and Real-World Time</h3></summary>
+      <p>
+        The distinction between device time and real-world time is
+        fundamental to temporal forensic analysis.
+      </p>
+
+      <p>
+        When an application creates a record, the timestamp attached to
+        that record may be generated using the device's current system
+        time. If the device clock is incorrect, the application can
+        continue generating records normally while assigning those
+        records an incorrect chronological value.
+      </p>
+
+      <p>
+        The resulting artifact is therefore not necessarily fabricated.
+        It may be an accurate record of what the device believed the
+        time to be.
+      </p>
+
+      <p>
+        This distinction becomes particularly important when several
+        artifacts share the same temporal source. Multiple records
+        agreeing with one another can demonstrate consistency within
+        the device's temporal environment without independently proving
+        that the shared time corresponds to actual chronological time.
+      </p>
+
+      <div class="archive">
+
+        <article>
+
+          <span>
+            ILLUSTRATIVE EXAMPLE 01 · TEMPORAL DISCREPANCY
+          </span>
+
+          <h3>
+            Conflicting Reset-Related Values
+          </h3>
+
+          <p>
+            An Android examination identifies two reset-related temporal
+            values. One record contains a device-current-time value of
+            04/17/20XX at 8:41 PM. A separate retained reset-related
+            value contains 06/02/20XX at 8:06 AM.
+          </p>
+
+          <p>
+            The first observation establishes a temporal value recorded
+            by the device. The second establishes another temporal value
+            preserved in connection with reset activity. The difference
+            between the values is itself a forensic observation.
+          </p>
+
+          <p>
+            The appropriate analytical question is not simply which
+            timestamp should be selected as "correct." The examiner
+            should determine how each value was generated, whether the
+            value depends upon the current system clock, and whether
+            independent evidence establishes the chronological position
+            of the reset.
+          </p>
+
+          <p>
+            <strong>Interpretation:</strong>
+            The discrepancy may indicate that the device contained
+            different temporal states associated with reset activity.
+            Additional evidence is required before determining the
+            cause of the discrepancy.
+          </p>
+
+        </article>
+
+      </div>
+      </details>
+
+      <details class="section">
+        <summary><h3>4. Factory Resets and Temporal Continuity</h3></summary>
+      <p>
+        Factory-reset activity is significant because it represents a
+        major change in the state of a mobile device. A reset can remove
+        user data, initialize system components, and interrupt the
+        continuity of artifacts that existed before the reset.
+      </p>
+
+      <p>
+        Reset-related system records may nevertheless preserve temporal
+        information associated with the operation. These records should
+        be evaluated in conjunction with the device's recorded clock
+        state and other artifacts surrounding the reset.
+      </p>
+
+      <p>
+        A reset timestamp therefore answers a narrower question than
+        "when did the real-world reset occur?" It establishes what
+        temporal value was recorded in connection with the reset. The
+        reliability of that value depends upon its provenance and the
+        temporal state of the device.
+      </p>
+
+      <div class="archive">
+
+        <article>
+
+          <span>
+            ILLUSTRATIVE EXAMPLE 02 · FACTORY RESET
+          </span>
+
+          <h3>
+            Reset Event and Device Clock State
+          </h3>
+
+          <p>
+            Consider a synthetic device on which a reset-related record
+            contains a value corresponding to 06/02/20XX, while another
+            system artifact indicates that the device's current clock
+            was displaying 04/17/20XX.
+          </p>
+
+          <p>
+            These observations do not automatically establish two
+            separate reset events. Instead, they demonstrate that
+            multiple temporal values associated with the device do not
+            correspond to the same calendar state.
+          </p>
+
+          <p>
+            The examiner should therefore examine the provenance of
+            each value and determine whether the records represent
+            different stages of the device's temporal history.
+          </p>
+
+          <p>
+            <strong>Forensic significance:</strong>
+            Reset-related timestamps become substantially more useful
+            when evaluated alongside device-clock configuration,
+            neighboring system artifacts, and independent chronological
+            references.
+          </p>
+
+        </article>
+
+      </div>
+      </details>
+
+      <details class="section">
+        <summary><h3>5. Sources of Temporal Evidence</h3></summary>
+      <p>
+        Temporal information can originate from several different
+        layers of a digital system. These sources should not be treated
+        as interchangeable.
+      </p>
+
+      <p>
+        <strong>System artifacts</strong>
+        may preserve operating-system events, configuration changes,
+        reset information, and other state transitions.
+      </p>
+
+      <p>
+        <strong>Application artifacts</strong>
+        may contain database records, message timestamps, activity
+        histories, notifications, and other application-specific
+        temporal information.
+      </p>
+
+      <p>
+        <strong>Media artifacts</strong>
+        may contain filesystem timestamps, embedded metadata, or
+        user-visible temporal information.
+      </p>
+
+      <p>
+        <strong>External artifacts</strong>
+        may originate from cloud services, carrier systems, network
+        infrastructure, external computers, or other devices.
+      </p>
+
+      <p>
+        The distinction between these sources is critical because
+        artifacts generated by the same device may share the same
+        underlying clock. Their agreement therefore does not
+        necessarily constitute independent corroboration.
+      </p>
+
+      <div class="archive">
+
+        <article>
+
+          <span>
+            ILLUSTRATIVE EXAMPLE 03 · USER-VISIBLE STATE
+          </span>
+
+          <h3>
+            Screenshot and System Record Agreement
+          </h3>
+
+          <p>
+            A synthetic examination identifies a system artifact
+            containing an unexpected date. A screenshot preserved within
+            the same device's artifact set also visibly displays that
+            date.
+          </p>
+
+          <p>
+            The agreement between the two records is meaningful because
+            it demonstrates that the unexpected date existed within the
+            device's observable temporal state. It does not, however,
+            establish that the date represented the actual real-world
+            date.
+          </p>
+
+          <p>
+            Both artifacts may ultimately depend upon the same system
+            clock. The screenshot therefore provides evidence of the
+            device-visible state rather than an independent external
+            clock.
+          </p>
+
+          <p>
+            <strong>Analytical principle:</strong>
+            agreement between artifacts is most informative when the
+            artifacts have sufficiently independent origins.
+          </p>
+
+        </article>
+
+      </div>
+
+      <div class="archive">
+
+        <article>
+
+          <span>
+            ILLUSTRATIVE EXAMPLE 04 · REPEATED TEMPORAL STATE
+          </span>
+
+          <h3>
+            Repeated Unusual Dates Across Media
+          </h3>
+
+          <p>
+            Assume an examination identifies several user-generated
+            media artifacts whose recorded dates cluster around an
+            unusual calendar date. A separate system artifact from the
+            same period reflects the same temporal state.
+          </p>
+
+          <p>
+            Repetition across different artifact types can demonstrate
+            that the temporal state was not confined to a single
+            isolated database entry. It may indicate that multiple
+            processes were operating while the device maintained the
+            same system time.
+          </p>
+
+          <p>
+            The finding still does not independently establish that the
+            unusual date was the actual date on which the underlying
+            real-world events occurred.
+          </p>
+
+          <p>
+            <strong>Interpretation:</strong>
+            Repetition increases the importance of the temporal anomaly,
+            but provenance remains more important than the number of
+            artifacts displaying the same value.
+          </p>
+
+        </article>
+
+      </div>
+      </details>
+
+      <details class="section">
+        <summary><h3>6. Device Configuration and Developer Options</h3></summary>
+      <p>
+        Android Developer Options and USB debugging provide information
+        concerning device configuration. Their presence may become
+        relevant when evaluating how a device could have interacted with
+        an external computer or software environment.
+      </p>
+
+      <p>
+        Developer Options can be enabled through the Android user
+        interface, and USB debugging provides a mechanism for certain
+        computer-to-device interactions. Such configuration can be used
+        for legitimate development, troubleshooting, testing, backup,
+        device management, or other technical purposes.
+      </p>
+
+      <p>
+        Consequently, the existence of Developer Options or USB
+        debugging should be reported as an observed configuration state.
+        It should not independently be presented as proof of a specific
+        activity or intent.
+      </p>
+
+      <div class="archive">
+
+        <article>
+
+          <span>
+            ILLUSTRATIVE EXAMPLE 05 · CONFIGURATION
+          </span>
+
+          <h3>
+            Developer Options and USB Debugging
+          </h3>
+
+          <p>
+            An examination identifies evidence that Developer Options
+            had previously been enabled and that USB debugging was
+            configured as active.
+          </p>
+
+          <p>
+            This establishes that the device had entered a configuration
+            state in which additional development and computer-mediated
+            functions were available.
+          </p>
+
+          <p>
+            The finding does not independently establish who enabled the
+            configuration, when it was enabled, or what purpose it
+            served. A backup application, development activity,
+            troubleshooting procedure, or other legitimate operation
+            could account for the setting.
+          </p>
+
+          <p>
+            <strong>Forensic significance:</strong>
+            Configuration evidence becomes more informative when
+            correlated with specific artifacts demonstrating what was
+            actually done while the configuration was active.
+          </p>
+
+        </article>
+
+      </div>
+      </details>
+
+      <details class="section">
+        <summary><h3>7. Cross-Device Corroboration</h3></summary>
+      <p>
+        Temporal anomalies identified on one device can provide a basis
+        for examining other devices that may have participated in the
+        same activity.
+      </p>
+
+      <p>
+        For example, if a mobile device contains evidence suggesting
+        that its clock changed substantially, an examiner may examine
+        associated computers for operating-system records describing
+        changes to system time. The second device does not prove the
+        first device's chronology, but it may provide an independent
+        point of comparison.
+      </p>
+
+      <p>
+        The independence of the evidence must itself be evaluated.
+        Two records that ultimately derive their time from the same
+        source do not become independent merely because they appear on
+        different artifacts.
+      </p>
+
+      <div class="archive">
+
+        <article>
+
+          <span>
+            ILLUSTRATIVE EXAMPLE 06 · CROSS-DEVICE ANALYSIS
+          </span>
+
+          <h3>
+            Mobile Device and Computer Time Records
+          </h3>
+
+          <p>
+            A synthetic mobile-device examination identifies a temporal
+            discrepancy. The examiner then identifies a separate
+            computer associated with the device and examines its system
+            logs.
+          </p>
+
+          <p>
+            The computer contains a system-time change record in which
+            the previous and new system times differ substantially. The
+            record occurs within the same general period as the temporal
+            anomaly observed on the mobile device.
+          </p>
+
+          <p>
+            This correlation does not establish that the computer caused
+            the mobile-device discrepancy. It establishes an additional
+            event that can be investigated as part of the chronology.
+          </p>
+
+          <p>
+            <strong>Analytical value:</strong>
+            Cross-device examination can transform an isolated temporal
+            anomaly into a testable research question involving multiple
+            independent artifact sources.
+          </p>
+
+        </article>
+
+      </div>
+      </details>
+
+      <details class="section">
+        <summary><h3>8. Operating-System Time Changes</h3></summary>
+      <p>
+        Desktop operating systems can also preserve records associated
+        with changes to system time. These records may contain the
+        previous system time, new system time, and additional information
+        concerning the change.
+      </p>
+
+      <p>
+        Small differences may result from ordinary clock
+        synchronization or system correction. A substantially larger
+        correction requires closer examination of the surrounding
+        records and the source responsible for the change.
+      </p>
+
+      <p>
+        The magnitude of a correction is therefore an important
+        observation, but it is not by itself evidence identifying the
+        person or process responsible for the change.
+      </p>
+
+      <div class="archive">
+
+        <article>
+
+          <span>
+            ILLUSTRATIVE EXAMPLE 07 · SYSTEM CLOCK CHANGE
+          </span>
+
+          <h3>
+            Small Correction Versus Large Displacement
+          </h3>
+
+          <p>
+            Consider two synthetic operating-system records.
+          </p>
+
+          <p>
+            The first records a correction from 9:32:37.002 AM to
+            9:32:37.003 AM. A difference of approximately one
+            millisecond is consistent with the type of small correction
+            that can occur during ordinary clock reconciliation.
+          </p>
+
+          <p>
+            A second record shows the system moving from approximately
+            7:07 PM on one day to approximately 12:44 PM on the
+            following day. A displacement of this magnitude is materially
+            different from a millisecond-level correction and warrants
+            examination of the surrounding system evidence.
+          </p>
+
+          <p>
+            The larger change should be evaluated alongside process
+            information, authentication records, synchronization state,
+            hardware-clock information, and other relevant events.
+          </p>
+
+          <p>
+            <strong>Important distinction:</strong>
+            a large recorded time change establishes that a substantial
+            temporal adjustment was recorded by the operating system. It
+            does not, standing alone, establish who initiated it or why.
+          </p>
+
+        </article>
+
+      </div>
+      </details>
+
+      <details class="section">
+        <summary><h3>9. Examiner-Induced Temporal Changes</h3></summary>
+      <p>
+        Forensic acquisition can itself alter the temporal state of a
+        device. Some devices may require the examiner to enter or modify
+        date and time information during setup before forensic tools can
+        access the device.
+      </p>
+
+      <p>
+        Such activity is fundamentally different from original user
+        activity. If an examiner changes the clock during acquisition,
+        artifacts generated afterward may reflect the examiner-controlled
+        temporal state.
+      </p>
+
+      <p>
+        Acquisition documentation is therefore part of temporal
+        analysis. A technically accurate timeline can become
+        misleading if examiner-generated artifacts are not distinguished
+        from pre-existing artifacts.
+      </p>
+
+      <div class="archive">
+
+        <article>
+
+          <span>
+            ILLUSTRATIVE EXAMPLE 08 · EXAMINATION ACTIVITY
+          </span>
+
+          <h3>
+            Examiner-Set Date and Time
+          </h3>
+
+          <p>
+            A device arrives powered off and subsequently presents an
+            initial setup screen requiring date and time information
+            before acquisition can proceed.
+          </p>
+
+          <p>
+            The examiner records the device's initial state and then
+            sets the date and time to the documented examination time
+            solely to permit forensic acquisition.
+          </p>
+
+          <p>
+            Artifacts generated after that interaction may contain the
+            examination-time value. Those artifacts must therefore be
+            distinguished from artifacts that existed before the device
+            was handled by the examiner.
+          </p>
+
+          <p>
+            <strong>Forensic significance:</strong>
+            documentation of examiner actions provides the provenance
+            necessary to prevent acquisition-induced timestamps from
+            being misinterpreted as original device activity.
+          </p>
+
+        </article>
+
+      </div>
+      </details>
+
+      <details class="section">
+        <summary><h3>10. Timeline Reconstruction</h3></summary>
+      <p>
+        Once temporal anomalies have been identified, reconstruction
+        should proceed according to artifact provenance rather than
+        simple timestamp order.
+      </p>
+
+      <p>
+        An examiner may encounter a reset-related record, a device
+        current-time value, a screenshot displaying the device date,
+        an application record, and an external service event. Each may
+        contain a different temporal value.
+      </p>
+
+      <p>
+        Sorting those values numerically does not resolve the underlying
+        question. The examiner must first determine what each timestamp
+        represents and what clock or system generated it.
+      </p>
+
+      <div class="archive">
+
+        <article>
+
+          <span>
+            ILLUSTRATIVE TIMELINE · TEMPORAL PROVENANCE
+          </span>
+
+          <h3>
+            Example Reconstruction
+          </h3>
+
+          <p>
+            <strong>Event 01 — Reset-related artifact.</strong>
+            A device record preserves Date A in connection with a reset.
+          </p>
+
+          <p>
+            <strong>Event 02 — Device state.</strong>
+            Another artifact indicates that the device was operating
+            under Date B.
+          </p>
+
+          <p>
+            <strong>Event 03 — User-visible artifact.</strong>
+            A screenshot displays Date B, demonstrating that Date B was
+            visible on the device.
+          </p>
+
+          <p>
+            <strong>Event 04 — External reference.</strong>
+            An independent service records a related event using Date C.
+          </p>
+
+          <p>
+            The examiner's task is not to choose the date that appears
+            most often. The task is to establish which temporal sources
+            are independent, which depend upon the device clock, and
+            which can provide evidence of actual chronological position.
+          </p>
+
+        </article>
+
+      </div>
+      </details>
+
+      <details class="section">
+        <summary><h3>11. Anti-Forensic Considerations</h3></summary>
+      <p>
+        Changing a system clock can interfere with chronological
+        interpretation because subsequently generated artifacts may
+        inherit the altered temporal state. In forensic literature, this
+        type of interference may be discussed within the broader
+        category of anti-forensic behavior.
+      </p>
+
+      <p>
+        The existence of a clock discrepancy does not, however,
+        independently establish intentional anti-forensic activity.
+        Manual configuration, synchronization failures, time-zone
+        changes, software behavior, system restoration, and examiner
+        interaction can all produce temporal inconsistencies.
+      </p>
+
+      <p>
+        Any conclusion concerning intentional manipulation therefore
+        requires evidence addressing more than the timestamp
+        discrepancy itself.
+      </p>
+      </details>
+
+      <details class="section">
+        <summary><h3>12. Forensic Methodology</h3></summary>
+      <p>
+        A temporal examination should begin with preservation of the
+        device's observed state. The examiner should document the
+        displayed date and time, time-zone configuration, synchronization
+        settings, connectivity, and relevant system configuration before
+        unnecessary interaction with the device.
+      </p>
+
+      <p>
+        The examiner should then identify temporal artifacts and record
+        their provenance. Reset records, application databases, media
+        metadata, screenshots, system logs, configuration artifacts, and
+        external records should be evaluated according to how their
+        timestamps were generated.
+      </p>
+
+      <p>
+        Conflicting timestamps should be documented rather than
+        automatically resolved by selecting one value. Independent
+        corroboration should then be sought from systems whose
+        chronology does not depend exclusively upon the same device
+        clock.
+      </p>
+
+      <p>
+        Finally, examiner-created changes should be documented
+        separately from pre-existing device activity. The resulting
+        report should distinguish observed facts from technical
+        interpretation and should identify unresolved questions where
+        the evidence cannot establish a definitive chronology.
+      </p>
+      </details>
+
+      <details class="section">
+        <summary><h3>13. Limitations</h3></summary>
+      <p>
+        Android temporal behavior can vary by device manufacturer,
+        operating-system version, application implementation,
+        synchronization state, network availability, account
+        configuration, and other technical conditions.
+      </p>
+
+      <p>
+        The examples in this publication are therefore methodological
+        illustrations rather than universal representations of Android
+        behavior.
+      </p>
+
+      <p>
+        In addition, a temporal discrepancy does not independently
+        establish its cause. Determining whether a clock was changed
+        manually, automatically, through synchronization, during
+        examination, or through another mechanism requires examination
+        of the specific artifacts and system conditions involved.
+      </p>
+      </details>
+
+      <details class="section">
+        <summary><h3>14. Conclusion</h3></summary>
+      <p>
+        Device timestamps are records of system state. They are
+        valuable forensic evidence, but their chronological meaning
+        depends upon the clock, configuration, software, and temporal
+        source responsible for generating them.
+      </p>
+
+      <p>
+        Factory-reset artifacts can preserve useful information about
+        device history while simultaneously presenting temporal
+        interpretation challenges. Conflicting reset-related values
+        should therefore be examined as evidence of differing temporal
+        states rather than automatically treated as proof of multiple
+        events.
+      </p>
+
+      <p>
+        Similarly, repeated dates across screenshots, media, system
+        records, or applications can demonstrate consistency within a
+        device's temporal environment without necessarily providing
+        independent confirmation of real-world time.
+      </p>
+
+      <p>
+        Configuration artifacts such as Developer Options and USB
+        debugging may provide important context, but configuration
+        alone does not establish what activity occurred through that
+        configuration.
+      </p>
+
+      <p>
+        Finally, examiner interaction must remain separate from original
+        device activity. A documented change made during acquisition
+        can produce subsequent timestamps that are forensically valid
+        records of the examination while not representing pre-existing
+        user activity.
+      </p>
+
+      <p>
+        The central principle is therefore one of temporal provenance:
+        forensic examiners should determine not merely what timestamp
+        an artifact contains, but what system produced that timestamp,
+        what temporal state existed when it was produced, and whether
+        independent evidence supports its chronological interpretation.
+      </p>
+      </details>
+
+      <details class="section">
+        <summary><h3>References</h3></summary>
+      <div class="archive">
+
+        <article>
+
+          <span>
+            GOOGLE SUPPORT
+          </span>
+
+          <h3>
+            Set date, time, and time zone on Pixel devices
+          </h3>
+
+          <p>
+            Google documentation concerning date, time, and time-zone
+            configuration on Pixel devices.
+          </p>
+
+          <a
+            href="https://support.google.com/googlepixeltablet/answer/2841106?hl=en"
+            class="textlink"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            VIEW SOURCE →
+          </a>
+
+        </article>
+
+        <article>
+
+          <span>
+            REMNANTTRACE FORENSICS
+          </span>
+
+          <h3>
+            RT-2026-001
+          </h3>
+
+          <p>
+            RemnantTrace Forensics research note · 2026.
+          </p>
+
+        </article>
+
+      </div>
+      </details>
+
+    </article>
+
+  </section>
+
+</main>
+
+<footer>
+  <div class="footer-row">
+    <div>
+      <b>REMNANTTRACE <span>FORENSICS</span></b>
+      <p>Independent Digital Forensics Research</p>
+    </div>
+    <p class="footer-note">
+      We publish research and don't take cases. Meg Sissel does casework at
+      <a href="contact.html">CyberNarus</a>. Work published here is
+      RemnantTrace's own, not CyberNarus's.
+    </p>
+  </div>
+  <small>© 2026 RemnantTrace Forensics. All rights reserved.</small>
+</footer>
+
+<script>
+const sections = document.querySelectorAll('details.section');
+const button = document.querySelector('.open-all');
+
+button.addEventListener('click', () => {
+  const open = button.textContent === 'Open all sections';
+  sections.forEach((section) => { section.open = open; });
+  button.textContent = open ? 'Close all sections' : 'Open all sections';
+});
+
+window.addEventListener('beforeprint', () => {
+  sections.forEach((section) => { section.open = true; });
+});
+</script>
+
+<script src="nav.js"></script>
+
+</body>
+</html>
